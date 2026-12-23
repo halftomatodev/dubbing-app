@@ -1,0 +1,15 @@
+# 영상·음성·녹음·토큰은 저장소에 올리지 않는다
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.m4a
+*.wav
+*.mp3
+*.flac
+projects/
+takes/
+exports/
+.env*
+*.token
+node_modules/

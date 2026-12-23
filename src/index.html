@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>더빙 녹음 테스트</title>
+<link rel="icon" href="data:,">
+<style>
+{{STYLE}}
+</style>
+</head>
+<body>
+<!-- MP3 인코더: wasm-media-encoders 0.7.0 (MIT, Copyright (c) 2020-2024 arseneyr), 안에 든 LAME은 LGPL. vendor/ 참고 -->
+<div id="app">
+  <header><h1>더빙 녹음 테스트</h1><span class="note" style="margin:0">헤드폰을 쓰고, 내 목소리는 인터페이스의 다이렉트 모니터링으로 들으세요.</span></header>
+  <div class="col">
+    <section aria-label="영상과 녹음">
+      <div id="stage"><span id="empty">영상을 여기에 끌어다 놓거나 아래에서 여세요.<br>영상 없이 녹음만 시험할 수도 있어요.</span><video id="video" muted playsinline hidden></video><span id="recBadge" hidden>녹음 중</span></div>
+      <div class="row gap"><input id="seek" class="grow" type="range" min="0" max="1" step="0.01" value="0" disabled aria-label="영상 위치"><span id="time">0:00.0 / 0:00.0</span></div>
+      <div class="row">
+        <label class="file">영상 열기<input id="file" type="file" accept="video/*,audio/*"></label>
+        <button id="play" disabled>재생</button>
+        <button id="rec" class="rec" disabled>● 녹음</button>
+        <label class="row grow">원본 소리<input id="origVol" class="grow" type="range" min="0" max="1" step="0.01"></label>
+        <label class="row grow">내 녹음<input id="takeVol" class="grow" type="range" min="0" max="2" step="0.01"></label>
+      </div>
+    </section>
+    <section>
+      <h2>녹음 목록</h2>
+      <div class="row"><label>들을 소리 <select id="source"><option value="pcm">녹음 원본</option><option value="mp3">MP3</option></select></label>
+        <label>MP3 음질 <select id="kbps"><option>128</option><option>160</option><option>192</option><option>256</option><option>320</option></select> kbps</label></div>
+      <div id="takes" class="gap"></div>
+    </section>
+  </div>
+  <div class="col">
+    <section>
+      <h2>마이크</h2>
+      <div class="row"><select id="mic" class="grow" aria-label="입력 장치"><option value="">연결하면 장치가 나와요</option></select><button id="connect" class="primary">연결</button></div>
+      <div class="row"><label>입력 채널 <select id="channel"><option value="0">1번</option><option value="1">2번</option><option value="-1">둘 섞기</option></select></label></div>
+      <div class="meter" id="m0"><span>1번</span><div class="bar"><i></i></div><span>-</span></div>
+      <div class="meter" id="m1"><span>2번</span><div class="bar"><i></i></div><span>-</span></div>
+      <p class="note" id="clip">소리를 내면 막대가 움직여요.</p>
+      <dl class="gap" id="applied"></dl>
+    </section>
+    <section>
+      <h2>싱크 보정</h2>
+      <div class="row"><input id="lat" class="grow" type="range" min="-200" max="500" step="1" aria-label="싱크 보정값"><input id="latNum" type="number" min="-200" max="500" step="1" aria-label="싱크 보정값 ms" style="width:80px">ms</div>
+      <div class="row"><button data-d="-10">-10</button><button data-d="-1">-1</button><button data-d="1">+1</button><button data-d="10">+10</button></div>
+      <p class="note">내 녹음이 늦게 들리면 값을 올리세요. 재생하면서 바꿀 수 있어요.</p>
+      <p class="note" id="latDev"></p>
+    </section>
+    <section><h2>환경</h2><dl id="env"></dl><p class="note">macOS 버전은 부정확할 수 있으니 Apple 메뉴의 "이 Mac에 관하여"에서도 확인하세요.</p></section>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+<script type="text/plain" id="recorderSrc">
+{{RECORDER}}
+</script>
+<script type="text/plain" id="encoderSrc">
+{{ENCODER}}
+</script>
+<script type="text/plain" id="mp3wasm">{{MP3WASM}}</script>
+<script>
+{{APP}}
+</script>
+</body>
+</html>

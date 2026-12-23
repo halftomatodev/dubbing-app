@@ -1,0 +1,50 @@
+#app.practice{max-width:1600px;grid-template-columns:minmax(0,1fr) minmax(320px,400px)}
+.practice header{align-items:center}
+.practice header a{margin-left:auto;color:var(--muted)}
+#app.practice #stage{max-height:max(240px,calc(100vh - 360px))}
+#project{max-width:380px}
+#saveState{margin:0}
+kbd{font:11px/1 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);margin-left:4px;font-weight:400}
+#empty{padding:20px;max-width:520px}
+#badge{position:absolute;left:12px;top:12px;border-radius:5px;padding:4px 12px;font-weight:700;background:rgba(0,0,0,.7)}
+#badge.ready{background:var(--warn);color:#222}
+#badge.on{background:#c62828;color:#fff}
+#sub{position:absolute;left:0;right:0;bottom:0;padding:44px 6% 16px;text-align:center;background:linear-gradient(transparent,rgba(0,0,0,.82));pointer-events:none}
+#subWho{font-size:14px}
+#subText{font-size:clamp(18px,2.5vw,32px);line-height:1.4;font-weight:700;color:#fff;text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere}
+#sub.wait #subText{color:#aeb4bd}
+#subBar{height:4px;margin:10px auto 0;max-width:420px;background:rgba(255,255,255,.2);border-radius:2px;overflow:hidden}
+#subBar i{display:block;height:100%;background:var(--accent);transform-origin:left;transform:scaleX(0)}
+#wave{display:block;width:100%;height:84px;margin-top:10px;background:#0d0f12;border-radius:6px}
+label{display:inline-flex;gap:8px;align-items:center}
+.chk{cursor:pointer}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.panel summary{cursor:pointer;font-weight:700}
+.panel[open] summary{margin-bottom:12px}
+#micState{font-weight:400;color:var(--muted);margin-left:8px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px}
+.vol{display:flex;justify-content:space-between;margin-bottom:8px}
+.vol input[type=range]{width:55%}
+textarea{width:100%;font:inherit;color:inherit;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px;resize:vertical}
+#edit input[type=number]{width:92px}
+aside{position:sticky;top:16px;min-width:0}
+#listBox{padding:10px;max-height:calc(100vh - 100px);display:flex;flex-direction:column;gap:10px}
+#lines{overflow-y:auto;min-height:0}
+#chars{display:flex;flex-wrap:wrap;gap:6px 16px}
+#chars:empty{display:none}
+#chars label{gap:6px;font-size:13px}
+#chars input{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 8px;width:104px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+.line{display:grid;grid-template-columns:52px minmax(0,1fr);gap:0 8px;padding:8px;border-radius:8px;border:1px solid transparent;cursor:pointer}
+.line:hover{background:var(--panel2)}
+.line.cur{background:var(--panel2);border-color:var(--accent)}
+.line.other{opacity:.5}
+.line .t{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;padding-top:2px}
+.line .who{font-size:12px;display:flex;gap:6px;align-items:center;color:var(--muted)}
+.line .who em{font-style:normal;color:var(--warn)}
+.line .who .done{color:var(--ok);margin-left:auto}
+.line .txt{word-break:keep-all;overflow-wrap:anywhere}
+.tks{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.tks button{padding:2px 9px;font-size:12px}
+.tks button.on{border-color:var(--ok);color:var(--ok)}
+@media(max-width:900px){#app.practice{grid-template-columns:minmax(0,1fr)}aside{position:static}#listBox{max-height:60vh}}

@@ -12,7 +12,7 @@
 <body>
 <!-- MP3 인코더: wasm-media-encoders 0.7.0 (MIT, Copyright (c) 2020-2024 arseneyr), 안에 든 LAME은 LGPL. vendor/ 참고 -->
 <div id="app">
-  <header><h1>더빙 녹음 테스트</h1><span class="note" style="margin:0">헤드폰을 쓰고, 내 목소리는 인터페이스의 다이렉트 모니터링으로 들으세요.</span></header>
+  <header><h1>더빙 녹음 테스트</h1><span class="note" style="margin:0">헤드폰을 쓰고, 내 목소리는 인터페이스의 다이렉트 모니터링으로 들으세요.</span><a href="index.html" style="margin-left:auto;color:var(--muted)">더빙 연습</a></header>
   <div class="col">
     <section aria-label="영상과 녹음">
       <div id="stage"><span id="empty">영상을 여기에 끌어다 놓거나 아래에서 여세요.<br>영상 없이 녹음만 시험할 수도 있어요.</span><video id="video" muted playsinline hidden></video><span id="recBadge" hidden>녹음 중</span></div>
@@ -61,7 +61,8 @@
 </script>
 <script type="text/plain" id="mp3wasm">{{MP3WASM}}</script>
 <script>
-{{APP}}
+{{CORE}}
+{{TEST}}
 </script>
 </body>
 </html>

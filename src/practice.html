@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>더빙 연습</title>
+<link rel="icon" href="data:,">
+<style>
+{{STYLE}}
+{{PSTYLE}}
+</style>
+</head>
+<body>
+<!-- MP3 인코더: wasm-media-encoders 0.7.0 (MIT, Copyright (c) 2020-2024 arseneyr), 안에 든 LAME은 LGPL. vendor/ 참고 -->
+<div id="app" class="practice">
+  <header>
+    <h1>더빙 연습</h1>
+    <select id="project" aria-label="프로젝트" hidden></select>
+    <button id="folder">프로젝트 폴더 열기</button>
+    <span id="saveState" class="note" role="status"></span>
+    <a href="test.html">녹음 테스트</a>
+  </header>
+  <main class="col">
+    <section aria-label="영상">
+      <div id="stage"><div id="empty"></div><video id="video" muted playsinline hidden></video>
+        <span id="badge" hidden></span>
+        <div id="sub" hidden><b id="subWho"></b><div id="subText"></div><div id="subBar"><i></i></div></div></div>
+      <div class="row gap"><input id="seek" class="grow" type="range" min="0" max="1" step="0.01" value="0" disabled aria-label="영상 위치"><span id="time">0:00.0 / 0:00.0</span></div>
+      <canvas id="wave" height="84" aria-label="원본과 내 녹음의 파형"></canvas>
+      <div class="row gap" id="controls">
+        <button id="prev">이전 <kbd>←</kbd></button>
+        <button id="rec" class="rec">● 녹음 <kbd>R</kbd></button>
+        <button id="hearMine">내 녹음 듣기 <kbd>W</kbd></button>
+        <button id="hearOrig">원본 듣기 <kbd>Q</kbd></button>
+        <button id="next">다음 <kbd>→</kbd></button>
+      </div>
+      <div class="row">
+        <button id="playDub">더빙으로 이어 보기 <kbd>Space</kbd></button>
+        <button id="playOrig">원본으로 이어 보기</button>
+        <label>내 배역 <select id="role"></select></label>
+        <label class="chk"><input type="checkbox" id="subOn"> 자막</label>
+        <label class="chk"><input type="checkbox" id="autoHear"> 녹음 뒤 바로 듣기</label>
+      </div>
+    </section>
+    <details class="panel" id="edit"><summary>이 대사 고치기</summary>
+      <textarea id="edText" rows="2" aria-label="대사"></textarea>
+      <div class="row"><label>배역 <select id="edWho"></select></label>
+        <label>시작 <input id="edStart" type="number" step="0.05" min="0"></label><label>끝 <input id="edEnd" type="number" step="0.05" min="0"></label>초
+        <button id="edSave" class="primary">저장</button></div>
+      <div class="row"><button id="edSplit">커서 위치에서 나누기</button><button id="edMerge">다음 대사와 합치기</button><span class="note" style="margin:0">녹음이 있는 대사는 나누거나 합칠 수 없어요.</span></div>
+    </details>
+    <details class="panel" id="setup"><summary>마이크와 소리 설정 <span id="micState"></span></summary>
+      <div class="cols">
+        <div>
+          <div class="row"><select id="mic" class="grow" aria-label="입력 장치"><option value="">연결하면 장치가 나와요</option></select><button id="connect" class="primary">연결</button></div>
+          <div class="row"><label>입력 채널 <select id="channel"><option value="0">1번</option><option value="1">2번</option><option value="-1">둘 섞기</option></select></label></div>
+          <div class="meter" id="m0"><span>1번</span><div class="bar"><i></i></div><span>-</span></div>
+          <div class="meter" id="m1"><span>2번</span><div class="bar"><i></i></div><span>-</span></div>
+          <p class="note" id="clip">소리를 내면 막대가 움직여요.</p>
+          <dl class="gap" id="applied"></dl>
+        </div>
+        <div>
+          <label class="vol">배경음<input id="bgVol" type="range" min="0" max="1.5" step="0.01"></label>
+          <label class="vol">원본 목소리<input id="vocVol" type="range" min="0" max="1.5" step="0.01"></label>
+          <label class="vol">내 녹음<input id="takeVol" type="range" min="0" max="3" step="0.01"></label>
+          <label class="vol">녹음 중 원본 목소리<input id="guideVol" type="range" min="0" max="1" step="0.01"></label>
+          <label class="vol">대사 전 미리 재생<span><input id="preroll" type="number" min="0.5" max="10" step="0.5" style="width:70px"> 초</span></label>
+          <p style="margin:16px 0 6px">싱크 보정</p>
+          <div class="row"><input id="lat" class="grow" type="range" min="-200" max="500" step="1" aria-label="싱크 보정값"><input id="latNum" type="number" min="-200" max="500" step="1" aria-label="싱크 보정값 ms" style="width:80px">ms</div>
+          <div class="row"><button data-d="-10">-10</button><button data-d="-1">-1</button><button data-d="1">+1</button><button data-d="10">+10</button></div>
+          <p class="note">내 녹음이 늦게 들리면 값을 올리세요. 이 마이크로 녹음한 대사 전부에 적용돼요.</p>
+          <p class="note" id="latDev"></p>
+          <dl class="gap" id="env"></dl>
+        </div>
+      </div>
+    </details>
+  </main>
+  <aside>
+    <section id="listBox"><div id="chars"></div><p class="note" id="charHint" style="margin:0" hidden>배역 이름을 똑같이 적으면 하나로 합쳐져요.</p><div id="lines"><p class="note">프로젝트를 열면 대사가 여기에 나와요.</p></div></section>
+  </aside>
+</div>
+<div id="toast" role="status"></div>
+<script type="text/plain" id="recorderSrc">
+{{RECORDER}}
+</script>
+<script type="text/plain" id="encoderSrc">
+{{ENCODER}}
+</script>
+<script type="text/plain" id="mp3wasm">{{MP3WASM}}</script>
+<script>
+{{CORE}}
+{{PRACTICE}}
+</script>
+</body>
+</html>

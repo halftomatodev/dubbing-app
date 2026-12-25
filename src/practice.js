@@ -55,7 +55,7 @@ async function writeFile(dir, name, data) {
   try { await w.write(data); await w.close(); } catch (e) { await w.abort().catch(() => {}); throw e; }
 }
 async function openProject(i) {
-  if (run || current) return;
+  if (run || current || exporting) return;
   const dir = projects[i]; $('#project').value = i; toast('프로젝트를 여는 중이에요…', 120000);
   try {
     await ensureAudio().catch(() => {});
@@ -116,11 +116,11 @@ async function flushPending() {
 /* ---------- 재생과 녹음 ---------- */
 let run = null, starting = false, position = 0, vocGain;
 const runPos = () => run.from + Math.max(0, ctx.currentTime - run.t0);
-async function takeBuffer(t) {
-  let b = P.bufs.get(t.file);
+async function takeBuffer(t, proj = P) {
+  let b = proj.bufs.get(t.file);
   if (!b) {
-    const f = await (await (await P.dir.getDirectoryHandle('takes')).getFileHandle(t.file.split('/').pop())).getFile();
-    b = { buf: await ctx.decodeAudioData(await f.arrayBuffer()), exact: false }; P.bufs.set(t.file, b);
+    const f = await (await (await proj.dir.getDirectoryHandle('takes')).getFileHandle(t.file.split('/').pop())).getFile();
+    b = { buf: await ctx.decodeAudioData(await f.arrayBuffer()), exact: false }; proj.bufs.set(t.file, b);
   }
   return b;
 }
@@ -128,36 +128,45 @@ const takeAt = (t, exact) => (t.videoStartMs - t.latencyOffsetMs - (exact ? 0 : 
 // 원본 목소리를 구간별로 줄인다. cuts: [시작, 끝, 음량]
 function shapeVocals(g, cuts, t0, from, base) {
   const at = t => cuts.reduce((v, [a, b, k]) => t >= a && t < b ? Math.min(v, k) : v, base);
-  g.cancelScheduledValues(0); g.setValueAtTime(at(from), t0);
+  g.cancelScheduledValues(0); g.setValueAtTime(at(from + 0.012), t0);
   for (const t of [...new Set(cuts.flatMap(c => [c[0], c[1]]))].sort((a, b) => a - b)) {
     if (t <= from + 0.012) continue;
     g.setValueAtTime(at(t - 0.011), t0 + t - from - 0.01); g.linearRampToValueAtTime(at(t), t0 + t - from);
   }
 }
-async function play({ kind, from, to, target = null }) {   // kind: dub | orig | rec
-  if (run || starting || !P || (kind === 'rec' && current)) return;
+// 이 구간에서 쓸 녹음과, 원본 목소리를 줄일 구간을 모은다.
+async function gather(proj, pick, from = 0, to = Infinity) {
+  const cuts = [], mine = []; let missing = 0;
+  for (const l of proj.data.lines) {
+    const t = pick(l); if (!t || l.endMs / 1000 < from - 1 || l.startMs / 1000 > to + 1) continue;
+    try { mine.push([t, await takeBuffer(t, proj)]); cuts.push([l.startMs / 1000 - 0.05, l.endMs / 1000 + 0.05, 0]); } catch { missing++; }
+  }
+  return { cuts, mine, missing };
+}
+// 배경음, 원본 목소리, 내 녹음을 t0에 영상 위치 from부터 나오게 예약한다. 듣기와 MP4 내보내기가 같이 쓴다.
+function schedule({ proj, cuts, mine, t0, from, bg, voc, take, base, c = ctx, until = Infinity }) {
+  shapeVocals(voc.gain, cuts, t0, from, base);
+  const nodes = [startNode(proj.bg, bg, t0, from, c), startNode(proj.voc, voc, t0, from, c)];
+  for (const [t, b] of mine) { const at = takeAt(t, b.exact); if (at < until && at + b.buf.duration > from) nodes.push(at >= from ? startNode(b.buf, take, t0 + at - from, 0, c) : startNode(b.buf, take, t0, from - at, c)); }
+  return nodes;
+}
+async function play({ kind, from, to, target = null, cmp: c = null }) {   // kind: dub | orig | rec
+  if (run || starting || exporting || !P || (kind === 'rec' && current)) return;
   starting = true; syncButtons();
   try {
     await ensureAudio();
     if (kind === 'rec' && !mic) { await openMic(); if (!mic) return; }
     vocGain ||= (() => { const g = ctx.createGain(); g.connect(ctx.destination); return g; })();
     from = clamp(from, 0, Math.max(0, P.dur - 0.05)); to = Math.min(to, P.dur);
-    const cuts = [], mine = []; let missing = 0;
-    if (kind !== 'orig') for (const l of P.data.lines) {
-      const t = l !== target || kind !== 'rec' ? picked(l) : null;
-      if (l.endMs / 1000 < from - 1 || l.startMs / 1000 > to + 1) continue;
-      if (l === target && kind === 'rec') cuts.push([l.startMs / 1000 - 0.05, l.endMs / 1000 + 0.05, cfg.guideVol]);
-      if (!t) continue;
-      try { mine.push([t, await takeBuffer(t)]); cuts.push([l.startMs / 1000 - 0.05, l.endMs / 1000 + 0.05, 0]); } catch { missing++; }
-    }
+    const { cuts, mine, missing } = await gather(P, l => kind === 'orig' || (kind === 'rec' && l === target) ? null : picked(l), from, to);
+    if (kind === 'rec') cuts.push([target.startMs / 1000 - 0.05, target.endMs / 1000 + 0.05, cfg.guideVol]);
     if (missing) toast(`녹음 파일 ${missing}개를 찾지 못해 원본으로 들려줄게요. 드롭박스 동기화가 끝났는지 확인하세요`, 8000);
     await seekVideo(from);
     const tap = kind === 'rec' ? tapTrack(+cfg.channel) : null;
     const t0 = Math.ceil((ctx.currentTime + 0.2) * RATE) / RATE;
-    origGain.gain.value = cfg.bgVol; shapeVocals(vocGain.gain, cuts, t0, from, cfg.vocVol);
-    const nodes = [startNode(P.bg, origGain, t0, from), startNode(P.voc, vocGain, t0, from)];
-    for (const [t, b] of mine) { const at = takeAt(t, b.exact); nodes.push(at >= from ? startNode(b.buf, takeGain, t0 + at - from, 0) : startNode(b.buf, takeGain, t0, from - at)); }
-    run = { kind, t0, from, to, target, nodes };
+    origGain.gain.value = cfg.bgVol;
+    const nodes = schedule({ proj: P, cuts, mine, t0, from, bg: origGain, voc: vocGain, take: takeGain, base: cfg.vocVol });
+    run = { kind, t0, from, to, target, nodes, cmp: c }; showPos(from);
     setTimeout(() => { if (run?.t0 === t0) video.play().catch(() => {}); }, Math.max(0, (t0 - ctx.currentTime) * 1000));
     if (kind === 'rec') run.rec = beginRec(t0, from, tap);
     run.timer = setInterval(tick, 40);
@@ -178,9 +187,10 @@ function tick() {
     if (i >= 0 && i !== cur) { cur = i; showLine(); markCur(); }
   }
   showPos(Math.min(p, P.dur)); drawWave(p);
-  if (p >= run.to) stopRun();
+  if (p >= run.to) run.cmp ? cmpNext(run.cmp) : stopRun();
 }
-async function stopRun(cancel = false) {
+async function stopRun(cancel = false, keepCmp = false) {
+  if (!keepCmp) cmp = null;
   const r = run; if (!r) return;
   const p = runPos();
   run = null; clearInterval(r.timer); r.nodes.forEach(n => n.disconnect());
@@ -210,7 +220,7 @@ async function solo(kind, before, after) { if (run?.rec || current) return; awai
 const hearMine = () => line() && picked(line()) ? solo('dub', 0.5, 0.7) : toast('이 대사는 아직 녹음이 없어요');
 const hearOrig = () => solo('orig', 0.3, 0.3);
 async function record() { if (run?.rec) return stopRun(); if (current) return; await stopRun(); if (line()) play({ kind: 'rec', ...span(line(), +cfg.preroll, 0.8) }); }
-async function watch(kind) { if (run?.rec || current) return; if (run) return stopRun(); play({ kind, from: position >= P.dur - 0.2 ? 0 : position, to: P.dur }); }
+async function watch(kind) { if (run?.rec || current) return; if (run || cmp) return stopRun(); play({ kind, from: position >= P.dur - 0.2 ? 0 : position, to: P.dur }); }
 
 /* ---------- 대사 이동 ---------- */
 const inRole = l => !l || !cfg.roles[cfg.lastProject] || l.characterId === cfg.roles[cfg.lastProject];
@@ -235,7 +245,8 @@ function showPos(t) {
   if (run && !run.target && (t > b + 0.8 || t < a - 0.5)) sub.hidden = true;
   sub.classList.toggle('wait', !!wait);
   $('#subBar i').style.transform = `scaleX(${run ? clamp((t - a) / (b - a), 0, 1) : 0})`;
-  const bd = $('#badge'); bd.hidden = !run?.rec;
+  const bd = $('#badge'); bd.hidden = !run?.rec && !run?.cmp;
+  if (run?.cmp) { bd.className = 'cmp'; bd.textContent = run.kind === 'orig' ? '원본' : '내 녹음'; }
   if (run?.rec) { bd.className = wait ? 'ready' : 'on'; bd.textContent = wait ? `준비 ${Math.ceil(a - t)}` : '녹음 중'; }
 }
 function showLine() {
@@ -271,17 +282,21 @@ function peaks(d, rate, a, b, n) {
   for (let i = 0; i < n; i++) { let m = 0; const e = Math.min(d.length, (a * rate + (i + 1) * k) | 0); for (let j = Math.max(0, (a * rate + i * k) | 0); j < e; j += s) { const v = Math.abs(d[j]); if (v > m) m = v; } out[i] = m; }
   return out;
 }
+const view = l => ({ a: l.startMs / 1000 - 0.5, b: l.endMs / 1000 + 0.8 });      // 그림에 보이는 구간
 // 위: 원본 목소리, 아래: 내 녹음
 function drawWave(t) {
-  const l = line(), c = $('#wave'); if (!l || !c.clientWidth) return;
-  const a = l.startMs / 1000 - 0.5, b = l.endMs / 1000 + 0.8, w = c.clientWidth, h = 84, take = picked(l), tb = take && P.bufs.get(take.file);
-  const key = [l.id, l.startMs, l.endMs, w, take?.file, take?.latencyOffsetMs, !!tb].join();
+  const l = line(), c = $('#wave'); if (!l || !c.clientWidth) return; drawPitch(t);
+  const { a, b } = view(l), w = c.clientWidth, h = 84, take = picked(l), tb = take && P.bufs.get(take.file);
+  const key = [l.id, l.startMs, l.endMs, w, take?.file, take?.latencyOffsetMs, !!tb, cfg.vocVol, cfg.takeVol].join();
   if (key !== waveKey) {
     waveKey = key; waveImg = new OffscreenCanvas(w, h); const g = waveImg.getContext('2d');
     g.fillStyle = '#1a1f27'; const x = s => (s - a) / (b - a) * w; g.fillRect(x(l.startMs / 1000), 0, x(l.endMs / 1000) - x(l.startMs / 1000), h);
-    const draw = (p, mid, col) => { const top = Math.max(0.05, ...p); g.fillStyle = col; p.forEach((v, i) => { const y = Math.max(0.5, v / top * 19); g.fillRect(i, mid - y, 1, y * 2); }); };
-    draw(peaks(P.voc.getChannelData(0), P.voc.sampleRate, a, b, w), 21, '#8b939e');
-    if (tb) { const o = takeAt(take, tb.exact); draw(peaks(tb.buf.getChannelData(0), tb.buf.sampleRate, a - o, b - o, w), 63, color(l)); }
+    const po = peaks(P.voc.getChannelData(0), P.voc.sampleRate, a, b, w).map(v => v * cfg.vocVol), o = tb && takeAt(take, tb.exact);
+    const pm = tb ? peaks(tb.buf.getChannelData(0), tb.buf.sampleRate, a - o, b - o, w).map(v => v * cfg.takeVol) : [];
+    const top = Math.max(0.05, ...po, ...pm);      // 같은 기준으로 그려서 크기 차이가 보이게
+    const draw = (p, mid, col) => { g.fillStyle = col; p.forEach((v, i) => { const y = Math.max(0.5, v / top * 19); g.fillRect(i, mid - y, 1, y * 2); }); };
+    draw(po, 21, '#8b939e');
+    if (tb) draw(pm, 63, color(l));
     else if (take) takeBuffer(take).then(() => drawWave(position), () => {});
   }
   if (c.width !== w) c.width = w;
@@ -290,13 +305,15 @@ function drawWave(t) {
   if (t >= a && t <= b) { g.fillStyle = '#fff'; g.fillRect((t - a) / (b - a) * w, 0, 1.5, h); }
 }
 function syncButtons() {
-  const busy = starting || (!run && !!current), rec = !!run?.rec, no = !P;
+  const busy = starting || !!exporting || (!run && !!current), rec = !!run?.rec, no = !P;
   for (const s of ['#prev', '#next', '#hearMine', '#hearOrig', '#playDub', '#playOrig', '#role', '#edSave', '#edSplit', '#edMerge']) $(s).disabled = no || rec || busy;
   if (P && !picked(line())) $('#hearMine').disabled = true;
   if (P && !rec && !busy) { $('#edSplit').disabled = !!line().takes.length; $('#edMerge').disabled = !P.data.lines[cur + 1] || !!(line().takes.length || P.data.lines[cur + 1].takes.length); }
+  $('#compare').disabled = no || rec || (busy && !cmp) || !picked(line()); $('#compare').firstChild.textContent = cmp ? '그만 듣기 ' : '번갈아 듣기 ';
+  $('#export').disabled = !exporting && (no || busy || !!run);
   $('#rec').disabled = no || busy; $('#rec').classList.toggle('on', rec);
   $('#rec').firstChild.textContent = rec ? '■ 녹음 끝 ' : P && line()?.takes.length ? '● 새로 녹음 ' : '● 녹음 ';
-  const w = run && !run.target; $('#playDub').firstChild.textContent = w ? '정지 ' : '더빙으로 이어 보기 ';
+  const w = run && !run.target; if (!run && P) drawWave(position); $('#playDub').firstChild.textContent = w ? '정지 ' : '더빙으로 이어 보기 ';
   $('#seek').disabled = no || !!run; $('#project').disabled = $('#folder').disabled = !!run || busy;
   $('#micState').textContent = mic ? '연결됨: ' + mic.track.label : '연결 안 됨';
   if (!run) $('#badge').hidden = true;
@@ -340,16 +357,18 @@ const quiet = p => p.catch(() => {});
 $('#folder').onclick = pickFolder;
 $('#project').onchange = e => openProject(+e.target.value);
 $('#prev').onclick = () => move(-1); $('#next').onclick = () => move(1);
-$('#rec').onclick = record; $('#hearMine').onclick = hearMine; $('#hearOrig').onclick = hearOrig;
+$('#rec').onclick = record; $('#hearMine').onclick = hearMine; $('#hearOrig').onclick = hearOrig; $('#compare').onclick = compare; $('#export').onclick = exportMp4;
 $('#playDub').onclick = () => watch('dub'); $('#playOrig').onclick = () => watch('orig');
 $('#seek').oninput = e => { const t = +e.target.value, i = P.data.lines.findLastIndex(l => l.startMs / 1000 <= t); if (i >= 0 && i !== cur) { cur = i; showLine(); markCur(); syncButtons(); } setPos(t); };
 $('#role').onchange = e => { cfg.roles[cfg.lastProject] = e.target.value; saveCfg(); renderList(); if (!inRole(line())) { cur = -1; move(1); } };
 $('#subOn').onchange = e => { cfg.subOn = e.target.checked; saveCfg(); showPos(position); };
+$('#loopAB').onchange = e => { cfg.loopAB = e.target.checked; saveCfg(); };
+$('#pitchOn').onchange = e => { cfg.pitchOn = e.target.checked; saveCfg(); resetPitch(); drawPitch(position); };
 $('#autoHear').onchange = e => { cfg.autoHear = e.target.checked; saveCfg(); };
 $('#edSave').onclick = () => quiet(saveEdit()); $('#edSplit').onclick = () => quiet(splitLine()); $('#edMerge').onclick = () => quiet(mergeLine());
 for (const k of ['bgVol', 'vocVol', 'guideVol', 'takeVol', 'preroll']) $('#' + k).oninput = e => {
   cfg[k] = clamp(+e.target.value || 0, +e.target.min, +e.target.max); saveCfg();
-  if (ctx && k === 'bgVol') origGain.gain.value = cfg.bgVol; if (ctx && k === 'takeVol') takeGain.gain.value = cfg.takeVol;
+  if (ctx && k === 'bgVol') origGain.gain.value = cfg.bgVol; if (ctx && k === 'takeVol') takeGain.gain.value = cfg.takeVol; if (P && !run) drawWave(position);
 };
 $('#chars').onchange = e => { const id = e.target.dataset.c, name = e.target.value.trim(); if (!name) return renderRoles();
   const same = P.data.characters.find(c => c.id !== id && c.name === name);       // 같은 이름을 적으면 한 배역으로 합친다
@@ -367,15 +386,15 @@ $('#lines').onclick = async e => {
 };
 addEventListener('keydown', e => {
   if (!P || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest('textarea,select,input:not([type=range]):not([type=checkbox])')) return;
-  const f = { ArrowLeft: () => move(-1), ArrowRight: () => move(1), KeyR: record, KeyW: hearMine, KeyQ: hearOrig, Space: () => run?.rec ? null : run ? stopRun() : watch('dub'), Escape: () => { if (run?.rec) toast('녹음을 취소했어요'); stopRun(true); } }[e.code];
+  const f = { ArrowLeft: () => move(-1), ArrowRight: () => move(1), KeyR: record, KeyW: hearMine, KeyQ: hearOrig, KeyE: compare, Space: () => run?.rec ? null : run || cmp ? stopRun() : watch('dub'), Escape: () => { if (run?.rec) toast('녹음을 취소했어요'); stopRun(true); } }[e.code];
   if (!f) return; e.preventDefault(); if (run?.rec && !['KeyR', 'Escape'].includes(e.code)) return; f();
 });
-addEventListener('beforeunload', e => { if (run?.rec || current || $('#saveState').textContent === '저장 중…') e.preventDefault(); });
+addEventListener('beforeunload', e => { if (run?.rec || current || exporting || $('#saveState').textContent === '저장 중…') e.preventDefault(); });
 addEventListener('resize', () => drawWave(position));
 
 (async () => {
   for (const k of ['bgVol', 'vocVol', 'guideVol', 'takeVol', 'preroll']) $('#' + k).value = cfg[k];
-  $('#subOn').checked = cfg.subOn; $('#autoHear').checked = cfg.autoHear;
+  $('#subOn').checked = cfg.subOn; $('#autoHear').checked = cfg.autoHear; $('#loopAB').checked = cfg.loopAB; $('#pitchOn').checked = cfg.pitchOn;
   $('#empty').innerHTML = 'PC에서 처리한 영상이 든 폴더를 열어주세요.<br>더빙영상 폴더나 그 안의 프로젝트 폴더를 고르면 돼요.';
   initMic(); syncButtons(); navigator.storage?.persist?.();
   rootDir = await box.tx('kv', 'readonly', s => s.get('root')).catch(() => null);

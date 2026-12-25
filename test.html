@@ -351,8 +351,8 @@ async function alignTap(tap, ref) {
 }
 
 const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
-function startNode(buffer, gain, at, offset) {
-  const n = ctx.createBufferSource(); n.buffer = buffer; n.connect(gain);
+function startNode(buffer, gain, at, offset, c = ctx) {
+  const n = c.createBufferSource(); n.buffer = buffer; n.connect(gain);
   if (offset < buffer.duration) n.start(at, Math.max(0, offset));
   return n;
 }

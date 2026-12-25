@@ -27,11 +27,13 @@
         <div id="sub" hidden><b id="subWho"></b><div id="subText"></div><div id="subBar"><i></i></div></div></div>
       <div class="row gap"><input id="seek" class="grow" type="range" min="0" max="1" step="0.01" value="0" disabled aria-label="영상 위치"><span id="time">0:00.0 / 0:00.0</span></div>
       <canvas id="wave" height="84" aria-label="원본과 내 녹음의 파형"></canvas>
+      <canvas id="pitch" height="64" aria-label="원본과 내 녹음의 억양 곡선"></canvas>
       <div class="row gap" id="controls">
         <button id="prev">이전 <kbd>←</kbd></button>
         <button id="rec" class="rec">● 녹음 <kbd>R</kbd></button>
         <button id="hearMine">내 녹음 듣기 <kbd>W</kbd></button>
         <button id="hearOrig">원본 듣기 <kbd>Q</kbd></button>
+        <button id="compare">번갈아 듣기 <kbd>E</kbd></button>
         <button id="next">다음 <kbd>→</kbd></button>
       </div>
       <div class="row">
@@ -40,6 +42,13 @@
         <label>내 배역 <select id="role"></select></label>
         <label class="chk"><input type="checkbox" id="subOn"> 자막</label>
         <label class="chk"><input type="checkbox" id="autoHear"> 녹음 뒤 바로 듣기</label>
+        <label class="chk"><input type="checkbox" id="loopAB"> 번갈아 듣기 반복</label>
+        <label class="chk"><input type="checkbox" id="pitchOn"> 억양 곡선</label>
+      </div>
+      <div class="row">
+        <button id="export">MP4로 내보내기</button>
+        <a id="outLink" target="_blank" hidden>만든 영상 보기</a>
+        <span id="cmpInfo" role="status"></span>
       </div>
     </section>
     <details class="panel" id="edit"><summary>이 대사 고치기</summary>
@@ -87,8 +96,14 @@
 {{ENCODER}}
 </script>
 <script type="text/plain" id="mp3wasm">{{MP3WASM}}</script>
+<!-- MP4 도구: mediabunny 1.66.8 (MPL-2.0). vendor/ 참고 -->
+<script type="text/plain" id="bunnySrc">
+{{BUNNY}}
+</script>
 <script>
 {{CORE}}
+{{COMPARE}}
+{{EXPORT}}
 {{PRACTICE}}
 </script>
 </body>

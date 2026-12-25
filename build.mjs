@@ -9,6 +9,9 @@ const parts = {
   PSTYLE: read(f('src/practice.css'), 'utf8'),
   CORE: read(f('src/core.js'), 'utf8'),
   PRACTICE: read(f('src/practice.js'), 'utf8'),
+  COMPARE: read(f('src/compare.js'), 'utf8'),
+  EXPORT: read(f('src/export.js'), 'utf8'),
+  BUNNY: read(f('vendor/mediabunny.min.js'), 'utf8'),
   TEST: read(f('src/test.js'), 'utf8'),
 };
 for (const [k, v] of Object.entries(parts)) if (/<\/script/i.test(v)) throw Error(k + ' 안에 </script 가 있음');
